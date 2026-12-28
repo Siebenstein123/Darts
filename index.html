@@ -64,6 +64,7 @@ h1,h2,p{margin:0}h1{font:700 32px/1.05 var(--num)}h2{font:700 25px/1.1 var(--num
 #mic{display:flex;align-items:center;gap:14px;text-align:left;min-height:84px;padding:12px 18px;font:700 25px/1.1 var(--num);border-radius:14px}
 #mic svg{width:38px;height:48px;flex:none}#mic.live{background:var(--sisal);color:var(--black)}#mic.live svg{animation:p 1.2s infinite alternate}@keyframes p{to{opacity:.35}}
 #said{min-height:48px}
+#coderow>*{flex:1;width:0}#code{background:var(--black);padding:8px 12px;text-align:center}
 #pad{display:grid;gap:7px;grid-template-columns:repeat(3,1fr)}#pad button{font:700 27px/1 var(--num);min-height:52px}
 #entry{grid-column:1/-1;font:700 32px/48px var(--num);background:var(--black);border-radius:8px;text-align:center;height:48px}
 #quick{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:7px}#quick button{padding:4px}
@@ -82,8 +83,9 @@ h1,h2,p{margin:0}h1{font:700 32px/1.05 var(--num)}h2{font:700 25px/1.1 var(--num
    <button id="mic" class="go"><svg viewBox="0 0 38 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><rect x="12" y="3" width="14" height="25" rx="7" fill="currentColor"/><path d="M4 21v2a15 15 0 0 0 30 0v-2M19 38v7"/></svg><span id="mict">Mikrofon einschalten</span></button>
    <p id="said" class="soft" aria-live="polite"></p>
    <div class="row"><button id="hands"></button><button id="talk"></button></div>
+   <div class="row" id="coderow"><button id="codeon"></button><input id="code" maxlength="20" autocomplete="off" aria-label="Codewort"></div>
    <div class="row"><button id="undo">Rückgängig</button><button id="quit">Abbrechen</button></div>
-   <details class="soft"><summary>Was kann ich sagen?</summary><p>„81“ bucht die ganze Aufnahme.<br>„Triple 20, 5, Doppel 16“ bucht einzelne Darts, auch nacheinander.<br>„Einzel 20“, „Bull“, „halbes Bull“, „daneben“ gelten für einen Dart.<br>„Fertig“ zählt die restlichen Darts als daneben.<br>„Nichts“, „überworfen“, „zurück“ und „nächstes Leg“ gehen auch.</p></details>
+   <details class="soft"><summary>Was kann ich sagen?</summary><p>Mit Codewort: „<span id="codex"></span> 81“ in einem Satz. Oder nur das Codewort, auf den Ton warten, dann die Punkte.<br>„81“ bucht die ganze Aufnahme.<br>„Triple 20, 5, Doppel 16“ bucht einzelne Darts, auch nacheinander.<br>„Einzel 20“, „Bull“, „halbes Bull“, „daneben“ gelten für einen Dart.<br>„Fertig“ zählt die restlichen Darts als daneben.<br>„Nichts“, „überworfen“, „zurück“ und „nächstes Leg“ gehen auch.</p></details>
   </div>
   <div id="inp"><div class="row" id="tabs"><button data-v="pad">Aufnahme</button><button data-v="disc">Einzelne Darts</button></div>
    <div id="padw"><div id="pad"></div><div id="quick"></div></div>
@@ -167,6 +169,12 @@ function parse(txt,g){ // -> {cmd}|{total}|{darts}|{n}|null
   const ds=[];let m=0;for(const t of tk){if(t==='M'){ds.push({m:1,n:0});m=0}else if(typeof t==='string')m={S:1,D:2,T:3}[t];
     else{if(t===50&&!m)ds.push({m:2,n:25});else if(t<=20||(t===25&&m!==3))ds.push({m:t?m||1:1,n:t});else return null;m=0}}
   return ds.length&&ds.length<=3-g.cur.length&&!m?{darts:ds}:null}
+function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=q}return p[b.length]}
+const plain=s=>s.toLowerCase().replace(/[^a-zäöüß0-9 ]/g,'').replace(/\s+/g,' ').trim();
+// Text nach dem Codewort, oder null, wenn es nicht vorkommt; kleine Hörfehler sind erlaubt
+function afterCode(txt,code){const c=plain(code),k=c.split(' ').length,tol=c.length>=8?2:c.length>=5?1:0;
+  const t=txt.trim().split(/\s+/).flatMap(w=>{const x=w.toLowerCase();return x.startsWith(c)&&/^\d/.test(x.slice(c.length))?[c,w.slice(c.length)]:[w]});
+  for(let i=t.length-k;i>=0;i--)if(lev(plain(t.slice(i,i+k).join(' ')),c)<=tol)return t.slice(i+k).join(' ');return null}
 function record(g){return{id:g.id,ts:Date.now(),out:g.out,w:g.w,p:g.names.map((name,i)=>{const v=g.visits.filter(x=>x.p===i),f=v.slice(0,3),sum=(a,k)=>a.reduce((s,x)=>s+x[k],0),c=(a,b)=>v.filter(x=>x.pts>=a&&x.pts<b).length;
   return{name,darts:sum(v,'darts'),pts:sum(v,'pts'),hi:Math.max(0,...v.map(x=>x.pts)),fp:sum(f,'pts'),fd:sum(f,'darts'),a:c(60,100),b:c(100,140),c:c(140,180),d:c(180,181),bust:v.filter(x=>x.bust).length,co:g.w===i?v.at(-1).pts:0}})}}
 </script>
@@ -175,7 +183,7 @@ function record(g){return{id:g.id,ts:Date.now(),out:g.out,w:g.w,p:g.names.map((n
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const av=(p,d)=>d?(p/d*3).toFixed(1).replace('.',','):'–';
-let S={view:'game',cfg:{n:1,names:['Spieler 1','Spieler 2'],out:'double',hands:true,talk:true,pad:'pad'},g:null,legs:[0,0]},entry='',msg='',games=LS.get('darts.games',{}),gone=LS.get('darts.gone',[]),col=null,arm='';
+let S={view:'game',cfg:{n:1,names:['Spieler 1','Spieler 2'],out:'double',hands:true,talk:true,codeOn:true,code:'Computer',pad:'pad'},g:null,legs:[0,0]},entry='',msg='',games=LS.get('darts.games',{}),gone=LS.get('darts.gone',[]),col=null,arm='';
 const save=()=>LS.set('darts.state',S),saveG=()=>{LS.set('darts.games',games);LS.set('darts.gone',gone)};
 
 // Speichern: im Browser und, wenn verfügbar, privat im Konto
@@ -194,14 +202,18 @@ async function connect(){syncMsg(false);try{
 
 // Ansage und Mikrofon
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,syn=window.speechSynthesis;
-let rec=null,want=false,busy=false,quickEnds=0,t0=0,tm=0;
+let rec=null,want=false,busy=false,quickEnds=0,t0=0,tm=0,open=0,ping=false,ot=0,ac=null;
+const coded=()=>S.cfg.codeOn&&S.cfg.hands,isOpen=()=>Date.now()<open;
+function openUp(sound){open=Date.now()+15000;ping=sound}
+function beep(){try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch{}}
+
 function say(t){if(!S.cfg.talk||!syn){return}
   try{busy=true;rec?.abort();syn.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';u.rate=1.1;let over=false;
   const fin=()=>{if(over)return;over=true;clearTimeout(tm);busy=false;if(want)setTimeout(listen,150)};clearTimeout(tm);tm=setTimeout(fin,5000);u.onend=u.onerror=fin;syn.speak(u)}catch{busy=false}}
 function listen(){if(!want||busy||rec||!SR)return;const r=new SR();rec=r;r.lang='de-DE';r.interimResults=true;r.maxAlternatives=5;r.continuous=false;t0=Date.now();
-  let used=false;
-  r.onresult=e=>{const x=e.results[e.results.length-1];if(!x.isFinal){msg='… '+x[0].transcript;$('said').textContent=msg;return}
-    if(used||busy)return;used=true;quickEnds=0;const alts=[...x].map(a=>a.transcript);heard(alts)};
+  let used=false;r.onstart=()=>{if(isOpen()){open=Date.now()+8000;clearTimeout(ot);ot=setTimeout(mic,8100);if(ping){ping=false;beep()}}mic()};
+  r.onresult=e=>{const x=e.results[e.results.length-1];if(!x.isFinal){if(coded()&&!isOpen()&&afterCode(x[0].transcript,S.cfg.code)===null)return;msg='… '+x[0].transcript;$('said').textContent=msg;return}
+    if(used||busy)return;used=true;quickEnds=0;if(!S.cfg.hands)want=false;const alts=[...x].map(a=>a.transcript);heard(alts)};
   r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;msg='Das Mikrofon ist hier nicht freigegeben. Erlaube es in Chrome in den Website-Einstellungen. Tippen geht immer.'}
     else if(e.error==='audio-capture'){want=false;msg='Kein Mikrofon gefunden. Tippen geht immer.'}
     else if(e.error==='network'){want=false;msg='Die Spracherkennung braucht Internet. Tippen geht immer.'}
@@ -210,14 +222,17 @@ function listen(){if(!want||busy||rec||!SR)return;const r=new SR();rec=r;r.lang=
     if(want&&!busy){quickEnds=Date.now()-t0<600?quickEnds+1:0;if(quickEnds>5){want=false;msg='Das Mikrofon wurde beendet. Tippe es noch einmal an.'}else setTimeout(listen,250)}
     mic()};
   try{r.start()}catch{rec=null;want=false;msg='Das Mikrofon ließ sich nicht starten.'}mic()}
-function mic(){$('mic').className=want?'live':'go';$('mict').textContent=want?'Ich höre zu …':'Mikrofon einschalten';$('said').textContent=msg}
+function mic(){$('mic').className=want?'live':'go';$('mict').textContent=!want?'Mikrofon einschalten':coded()&&!isOpen()?`Sag „${S.cfg.code}“ und die Punkte`:'Ich höre zu …';$('said').textContent=msg}
 $('mic').onclick=()=>{if(!SR){msg='Dieser Browser hat keine Spracherkennung. Nimm Chrome auf Android.';return mic()}
-  if(want){want=false;busy=false;rec?.abort();msg=''}else{want=true;busy=false;quickEnds=0;syn?.cancel();msg='Sag zum Beispiel „81“ oder „Triple 20, 5, Doppel 16“.';listen();awake()}mic()};
+  if(want){want=false;busy=false;rec?.abort();msg=''}else{want=true;busy=false;quickEnds=0;syn?.cancel();const w=coded()?S.cfg.code+' ':'';msg=`Sag zum Beispiel „${w}81“ oder „${w}Triple 20, 5, Doppel 16“.`;open=0;try{ac??=new AudioContext();ac.resume()}catch{}listen();awake()}mic()};
 async function awake(){try{await navigator.wakeLock.request('screen')}catch{}}
 
 function heard(alts){const g=S.g;if(!g||S.view!=='game')return;
-  for(const a of alts){const c=parse(a,g);if(!c)continue;msg=`Verstanden: „${a.trim()}“`;if(run(c))return}
-  msg=`Nicht verstanden: „${alts[0].trim()}“`;draw()}
+  if(coded()){const c=alts.map(a=>afterCode(a,S.cfg.code)),hit=c.filter(x=>x!==null);
+    if(hit.length){const full=hit.filter(Boolean);if(!full.length){openUp(true);msg='Ja? Sag jetzt die Punkte.';return mic()}alts=full}
+    else if(!isOpen())return mic()}
+  for(const a of alts){const c=parse(a,g);if(!c)continue;msg=`Verstanden: „${a.trim()}“`;const was=open;open=0;if(run(c)){if(g.ask)openUp(false);return}open=was}
+  msg=`Nicht verstanden: „${alts[0].trim()}“`;if(coded())openUp(true);draw()}
 function run(c){const g=S.g;
   if(c.cmd==='undo'){undo();say('Zurückgenommen');return 1}
   if(c.cmd==='next'){if(!g.done)return 0;next();return 1}
@@ -259,6 +274,7 @@ function draw(){const v=S.view,g=S.g,c=S.cfg;$('t-game').className=v==='game'?'o
   $('inp').hidden=g.done||!!g.ask;
   $('tabs').querySelectorAll('button').forEach(b=>b.className=b.dataset.v===c.pad?'on':'');$('padw').hidden=c.pad!=='pad';$('disc').hidden=c.pad!=='disc';
   $('entry').textContent=entry||'Punkte';$('entry').style.opacity=entry?1:.5;
+  $('codeon').textContent='Codewort: '+(c.codeOn?'an':'aus');$('coderow').hidden=!c.hands;if(document.activeElement!==$('code'))$('code').value=c.code;$('code').disabled=!c.codeOn;$('code').style.opacity=c.codeOn?1:.5;$('codex').textContent=c.code;
   $('hands').textContent='Freihändig: '+(c.hands?'an':'aus');$('talk').textContent='Ansage: '+(c.talk?'an':'aus');
   $('quit').textContent=arm==='quit'?'Wirklich?':'Abbrechen';$('quit').hidden=g.done;mic()}
 const names=()=>[...new Set(Object.values(games).flatMap(r=>r.p.map(p=>p.name)))].sort();
@@ -283,12 +299,15 @@ $('quick').innerHTML=[26,41,45,60,81,85,100,140].map(k=>`<button data-q="${k}">$
 function typed(t){const g=S.g;if(g.cur.length){msg='Erst die einzelnen Darts fertig eingeben oder rückgängig machen.';return draw()}msg='';if(!run({total:t})){msg=`${t} geht mit drei Darts nicht.`;entry='';draw()}}
 function key(k){if(k==='OK'){if(entry)typed(+entry)}else{entry=k==='C'?'':+(entry+k)>180?entry:String(+(entry+k));draw()}}
 $('padw').onclick=e=>{const d=e.target.dataset;if(d.k)key(d.k);else if(d.q)typed(+d.q)};
-addEventListener('keydown',e=>{if($('game').hidden||$('inp').hidden||e.ctrlKey||e.metaKey)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace'){entry=entry.slice(0,-1);draw()}else if(e.key==='Enter'&&entry){e.preventDefault();key('OK')}});
+addEventListener('keydown',e=>{if($('game').hidden||$('inp').hidden||e.target.id==='code'||e.ctrlKey||e.metaKey)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace'){entry=entry.slice(0,-1);draw()}else if(e.key==='Enter'&&entry){e.preventDefault();key('OK')}});
 $('tabs').onclick=e=>{if(e.target.dataset.v){S.cfg.pad=e.target.dataset.v;save();draw()}};
 $('askb').onclick=e=>{const n=+e.target.dataset.n;if(n)run({n})};
 $('undo').onclick=()=>{msg='';undo()};$('next').onclick=next;$('end').onclick=stop;
 $('quit').onclick=()=>{if(arm==='quit')stop();else{arm='quit';draw();setTimeout(()=>{if(arm==='quit'){arm='';draw()}},3000)}};
 $('hands').onclick=()=>{S.cfg.hands=!S.cfg.hands;save();draw()};$('talk').onclick=()=>{S.cfg.talk=!S.cfg.talk;if(!S.cfg.talk){syn?.cancel()}save();draw()};
+$('codeon').onclick=()=>{S.cfg.codeOn=!S.cfg.codeOn;open=0;msg='';save();draw()};
+$('code').onchange=e=>{const v=e.target.value.trim();e.target.blur();if(plain(v).length<3)msg='Das Codewort braucht mindestens drei Buchstaben.';else if(parse(v,{cur:[]}))msg='Dieses Wort ist schon eine Ansage. Nimm ein anderes.';else{S.cfg.code=v;msg=`Das Codewort ist jetzt „${v}“.`}save();draw()};
+$('code').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('f-name').onchange=$('f-out').onchange=stats;
 $('hist').onclick=e=>{const id=e.target.dataset.del;if(!id)return;if(arm===id){arm='';drop(id)}else arm=id;stats()};
 {const N=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5],pt=(r,a)=>`${(r*Math.sin(a)).toFixed(2)} ${(-(r*Math.cos(a))).toFixed(2)}`,H=Math.PI/20;
