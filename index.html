@@ -85,7 +85,7 @@ h1,h2,p{margin:0}h1{font:700 32px/1.05 var(--num)}h2{font:700 25px/1.1 var(--num
    <div class="row"><button id="hands"></button><button id="talk"></button></div>
    <div class="row" id="coderow"><button id="codeon"></button><input id="code" maxlength="20" autocomplete="off" aria-label="Codewort"></div>
    <div class="row"><button id="undo">Rückgängig</button><button id="quit">Abbrechen</button></div>
-   <details class="soft"><summary>Was kann ich sagen?</summary><p>Mit Codewort: „<span id="codex"></span> 81“ in einem Satz. Oder nur das Codewort, auf den Ton warten, dann die Punkte.<br>„81“ bucht die ganze Aufnahme.<br>„Triple 20, 5, Doppel 16“ bucht einzelne Darts, auch nacheinander.<br>„Einzel 20“, „Bull“, „halbes Bull“, „daneben“ gelten für einen Dart.<br>„Fertig“ zählt die restlichen Darts als daneben.<br>„Nichts“, „überworfen“, „zurück“ und „nächstes Leg“ gehen auch.</p></details>
+   <details class="soft"><summary>Was kann ich sagen?</summary><p>Mit Codewort: „<span id="codex"></span> 81“ in einem Satz. Oder nur das Codewort, auf den Ton warten, dann die Punkte.<br>„20“ ist ein einzelner Dart (Zahlen bis 20).<br>„81“ bucht die ganze Aufnahme (ab 21). Kleine Aufnahmen: „gesamt 15“.<br>„Triple 20, 5, Doppel 16“ bucht einzelne Darts, auch nacheinander.<br>„Bull“, „halbes Bull“, „daneben“ gelten für einen Dart.<br>„Fertig“ zählt die restlichen Darts als daneben.<br>„Nichts“, „überworfen“, „zurück“ und „nächstes Leg“ gehen auch.</p></details>
   </div>
   <div id="inp"><div class="row" id="tabs"><button data-v="pad">Aufnahme</button><button data-v="disc">Einzelne Darts</button></div>
    <div id="padw"><div id="pad"></div><div id="quick"></div></div>
@@ -157,12 +157,13 @@ function parse(txt,g){ // -> {cmd}|{total}|{darts}|{n}|null
    .replace(/bull'?s?[\s-]*eye|bullseye/g,'bull').replace(/(single|einzel|halbes|halb|grünes|outer)[\s-]*bulls?/g,' S 25 ').replace(/(doppel|double|rotes)[\s-]*bulls?/g,' D 25 ').replace(/\bbulls?\b/g,' D 25 ')
    .replace(/3[\s-]*fach|dreifache?r?|tri(?:pp?[el]{2}|bb?[el]{2}|ebel)|drippel|treble/g,' T ').replace(/2[\s-]*fach|zweifach|doppelt?e?|double|dabb?el|doppler/g,' D ').replace(/einzelne?|single|einfache?/g,' S ')
    .replace(/daneben|vorbei|\bmiss\b/g,' M ').replace(/\b([td])(\d)/g,(a,m,n)=>' '+m.toUpperCase()+' '+n).replace(/[-.,;:+/!?]/g,' ');
+  const all=/ (gesamt|insgesamt|zusammen|aufnahme|summe) /.test(s);
   const tk=[];for(let w of s.split(/\s+/)){if(!w)continue;if(/^[TDSM]$/.test(w))tk.push(w);else if(/^\d+$/.test(w))tk.push(+w);else if(w in W)tk.push(W[w])}
   for(let i=0;i<tk.length-1;i++)if(tk[i]===100&&tk[i+1]>0&&tk[i+1]<=80)tk.splice(i,2,100+tk[i+1]);
   if(!tk.length)return null;
   if(g.ask)return tk.length===1&&tk[0]>=1&&tk[0]<=3?{n:tk[0]}:null;
   if(tk.length===1&&typeof tk[0]==='number'){const t=tk[0];
-    if(t<=180&&!g.cur.length)return{total:t};
+    if(t<=180&&!g.cur.length)return t>20||all?{total:t}:{darts:[{m:1,n:t}]}; // bis 20 ist es ein einzelner Dart
     if(g.cur.length)return t<=20||t===25?{darts:[{m:1,n:t}]}:t===50?{darts:[{m:2,n:25}]}:null;
     const a=String(t),ok=[];for(let i=1;i<=2;i++)for(let j=1;j<=2;j++){const p=[a.slice(0,i),a.slice(i,i+j),a.slice(i+j)];if(p.every(x=>/^[1-9]\d?$/.test(x)&&+x<=20))ok.push(p)}
     return ok.length===1?{darts:ok[0].map(n=>({m:1,n:+n}))}:null}
