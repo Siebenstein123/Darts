@@ -85,7 +85,7 @@ h1,h2,p{margin:0}h1{font:700 32px/1.05 var(--num)}h2{font:700 25px/1.1 var(--num
    <div class="row"><button id="hands"></button><button id="talk"></button></div>
    <div class="row" id="coderow"><button id="codeon"></button><input id="code" maxlength="20" autocomplete="off" aria-label="Codewort"></div>
    <div class="row"><button id="undo">Rückgängig</button><button id="quit">Abbrechen</button></div>
-   <details class="soft"><summary>Was kann ich sagen?</summary><p>Mit Codewort: „<span id="codex"></span> 81“ in einem Satz. Oder nur das Codewort, auf den Ton warten, dann die Punkte.<br>„20“ ist ein einzelner Dart (Zahlen bis 20).<br>„81“ bucht die ganze Aufnahme (ab 21). Kleine Aufnahmen: „gesamt 15“.<br>„Triple 20, 5, Doppel 16“ bucht einzelne Darts, auch nacheinander.<br>„Bull“, „halbes Bull“, „daneben“ gelten für einen Dart.<br>„Fertig“ zählt die restlichen Darts als daneben.<br>„Nichts“, „überworfen“, „zurück“ und „nächstes Leg“ gehen auch.</p></details>
+   <details class="soft"><summary>Was kann ich sagen?</summary><p>Mit Codewort: „<span id="codex"></span> 20“ in einem Satz. Oder nur das Codewort, auf den Ton warten, dann die Punkte.<br>„20“ ist immer ein einzelner Dart.<br>„Gesamt 81“ bucht die ganze Aufnahme.<br>„Triple 20, 5, Doppel 16“ bucht einzelne Darts, auch nacheinander.<br>„Bull“, „halbes Bull“, „daneben“ gelten für einen Dart.<br>„Fertig“ zählt die restlichen Darts als daneben.<br>„Nichts“, „überworfen“, „zurück“ und „nächstes Leg“ gehen auch.</p></details>
   </div>
   <div id="inp"><div class="row" id="tabs"><button data-v="pad">Aufnahme</button><button data-v="disc">Einzelne Darts</button></div>
    <div id="padw"><div id="pad"></div><div id="quick"></div></div>
@@ -157,14 +157,15 @@ function parse(txt,g){ // -> {cmd}|{total}|{darts}|{n}|null
    .replace(/bull'?s?[\s-]*eye|bullseye/g,'bull').replace(/(single|einzel|halbes|halb|grünes|outer)[\s-]*bulls?/g,' S 25 ').replace(/(doppel|double|rotes)[\s-]*bulls?/g,' D 25 ').replace(/\bbulls?\b/g,' D 25 ')
    .replace(/3[\s-]*fach|dreifache?r?|tri(?:pp?[el]{2}|bb?[el]{2}|ebel)|drippel|treble/g,' T ').replace(/2[\s-]*fach|zweifach|doppelt?e?|double|dabb?el|doppler/g,' D ').replace(/einzelne?|single|einfache?/g,' S ')
    .replace(/daneben|vorbei|\bmiss\b/g,' M ').replace(/\b([td])(\d)/g,(a,m,n)=>' '+m.toUpperCase()+' '+n).replace(/[-.,;:+/!?]/g,' ');
-  const all=/ (gesamt|insgesamt|zusammen|aufnahme|summe) /.test(s);
+  const all=/ (gesamt|insgesamt|zusammen|aufnahme|summe|total) /.test(s);
   const tk=[];for(let w of s.split(/\s+/)){if(!w)continue;if(/^[TDSM]$/.test(w))tk.push(w);else if(/^\d+$/.test(w))tk.push(+w);else if(w in W)tk.push(W[w])}
   for(let i=0;i<tk.length-1;i++)if(tk[i]===100&&tk[i+1]>0&&tk[i+1]<=80)tk.splice(i,2,100+tk[i+1]);
   if(!tk.length)return null;
   if(g.ask)return tk.length===1&&tk[0]>=1&&tk[0]<=3?{n:tk[0]}:null;
   if(tk.length===1&&typeof tk[0]==='number'){const t=tk[0];
-    if(t<=180&&!g.cur.length)return t>20||all?{total:t}:{darts:[{m:1,n:t}]}; // bis 20 ist es ein einzelner Dart
-    if(g.cur.length)return t<=20||t===25?{darts:[{m:1,n:t}]}:t===50?{darts:[{m:2,n:25}]}:null;
+    if(all)return t<=180?{total:t,all}:null; // ganze Aufnahme nur mit „gesamt“
+    if(t<=20||t===25)return{darts:[{m:1,n:t}]};if(t===50)return{darts:[{m:2,n:25}]};if(t<=180)return{hint:t};
+    if(g.cur.length)return null;
     const a=String(t),ok=[];for(let i=1;i<=2;i++)for(let j=1;j<=2;j++){const p=[a.slice(0,i),a.slice(i,i+j),a.slice(i+j)];if(p.every(x=>/^[1-9]\d?$/.test(x)&&+x<=20))ok.push(p)}
     return ok.length===1?{darts:ok[0].map(n=>({m:1,n:+n}))}:null}
   const ds=[];let m=0;for(const t of tk){if(t==='M'){ds.push({m:1,n:0});m=0}else if(typeof t==='string')m={S:1,D:2,T:3}[t];
@@ -225,15 +226,15 @@ function listen(){if(!want||busy||rec||!SR)return;const r=new SR();rec=r;r.lang=
   try{r.start()}catch{rec=null;want=false;msg='Das Mikrofon ließ sich nicht starten.'}mic()}
 function mic(){$('mic').className=want?'live':'go';$('mict').textContent=!want?'Mikrofon einschalten':coded()&&!isOpen()?`Sag „${S.cfg.code}“ und die Punkte`:'Ich höre zu …';$('said').textContent=msg}
 $('mic').onclick=()=>{if(!SR){msg='Dieser Browser hat keine Spracherkennung. Nimm Chrome auf Android.';return mic()}
-  if(want){want=false;busy=false;rec?.abort();msg=''}else{want=true;busy=false;quickEnds=0;syn?.cancel();const w=coded()?S.cfg.code+' ':'';msg=`Sag zum Beispiel „${w}81“ oder „${w}Triple 20, 5, Doppel 16“.`;open=0;try{ac??=new AudioContext();ac.resume()}catch{}listen();awake()}mic()};
+  if(want){want=false;busy=false;rec?.abort();msg=''}else{want=true;busy=false;quickEnds=0;syn?.cancel();const w=coded()?S.cfg.code+' ':'';msg=`Sag zum Beispiel „${w}20, 5, Triple 19“ oder „${w}gesamt 81“.`;open=0;try{ac??=new AudioContext();ac.resume()}catch{}listen();awake()}mic()};
 async function awake(){try{await navigator.wakeLock.request('screen')}catch{}}
 
 function heard(alts){const g=S.g;if(!g||S.view!=='game')return;
   if(coded()){const c=alts.map(a=>afterCode(a,S.cfg.code)),hit=c.filter(x=>x!==null);
     if(hit.length){const full=hit.filter(Boolean);if(!full.length){openUp(true);msg='Ja? Sag jetzt die Punkte.';return mic()}alts=full}
     else if(!isOpen())return mic()}
-  for(const a of alts){const c=parse(a,g);if(!c)continue;msg=`Verstanden: „${a.trim()}“`;const was=open;open=0;if(run(c)){if(g.ask)openUp(false);return}open=was}
-  msg=`Nicht verstanden: „${alts[0].trim()}“`;if(coded())openUp(true);draw()}
+  let tip=0;for(const a of alts){const c=parse(a,g);if(!c)continue;if(c.hint){tip||=c.hint;continue}msg=`Verstanden: „${a.trim()}“`;const was=open;open=0;if(run(c)){if(g.ask)openUp(false);return}open=was}
+  msg=tip?`${tip} ist kein einzelner Dart. Für die ganze Aufnahme sag „gesamt ${tip}“.`:`Nicht verstanden: „${alts[0].trim()}“`;if(coded())openUp(true);draw()}
 function run(c){const g=S.g;
   if(c.cmd==='undo'){undo();say('Zurückgenommen');return 1}
   if(c.cmd==='next'){if(!g.done)return 0;next();return 1}
@@ -243,7 +244,7 @@ function run(c){const g=S.g;
   if(c.cmd==='bust'){after(put(g,0,3,1));return 1}
   if(c.cmd==='fin'){if(!g.cur.length)return 0;after(put(g,curSum(g),3));return 1}
   if(c.darts){let r;for(const d of c.darts){r=dart(g,d);if(r!=='part')break}after(r);return 1}
-  if('total'in c){if(g.cur.length)return 0;const r=total(g,c.total);if(r==='bad')return 0;after(r);return 1}
+  if('total'in c){const old=g.cur;if(old.length&&!c.all)return 0;g.cur=[];const r=total(g,c.total);if(r==='bad'){g.cur=old;return 0}after(r);return 1}
   return 0}
 function after(r){const g=S.g,v=g.visits.at(-1);entry='';
   if(r==='win'){S.legs[g.w]++;const x=record(g);games[x.id]=x;saveG();push(x);say(`${v.pts}. Leg gewonnen${g.names.length>1?', '+g.names[g.w]:''}!`)}
